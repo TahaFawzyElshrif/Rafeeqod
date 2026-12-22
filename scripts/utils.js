@@ -52,7 +52,7 @@ function save_as_cookie(keys,userInput,days=30) {
 async function update_db(userInput) {
 
   try {
-    const user_jwt = window.current_token;
+    const user_jwt = window.current_jwt;
     const user_id = window.current_uid; 
     
     const response = await fetch(DB_HOST + "/tokens", {
