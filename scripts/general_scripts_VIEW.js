@@ -89,7 +89,15 @@ function send_widget_message(msg, chat_ai, middle_main_box, is_error, is_final_r
         var dir_box = chat_ai ? "justify-content: flex-start;" : "justify-content: flex-end;";
         var ico_img = chat_ai ? '<i class="bi bi-robot"></i>' : '<i class="bi bi-person"></i>';
 
-        const rawHTML = marked.parse(msg);
+        // API errors and malformed responses can leave msg missing or non-text.
+        // Normalize it before passing it to marked so rendering can't mask the original error.
+        const markdownText = typeof msg === "string" ? msg : String(msg ?? "");
+        const markedApi = window.marked;
+        const rawHTML = markedApi?.parse
+            ? markedApi.parse(markdownText)
+            : markdownText.replace(/[&<>"']/g, (character) => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            })[character]);
 
         // For (Security)
         const cleanHTML = DOMPurify.sanitize(rawHTML);
@@ -106,9 +114,12 @@ function send_widget_message(msg, chat_ai, middle_main_box, is_error, is_final_r
         }
     } else {
         var dir_box = "justify-content: center;";
+        const safeMessage = String(msg ?? "").replace(/[&<>"']/g, (character) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[character]);
         middle_main_box.innerHTML += `<div class="msg_row" style="${dir_box};">
                     <div class="msg_box" style="background-color: #e6585844;">
-                        ${msg}
+                        ${safeMessage}
                     </div>
                 </div>`;
     }
@@ -170,7 +181,9 @@ function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
     marked.setOptions({
         breaks: true
     });
-    const htmlContent = marked.parse(markdownText);
+    const htmlContent = window.marked?.parse
+        ? window.marked.parse(typeof markdownText === "string" ? markdownText : String(markdownText ?? ""))
+        : String(markdownText ?? "");
 
     // 2) Create temporary container
     const element = document.createElement("div");
