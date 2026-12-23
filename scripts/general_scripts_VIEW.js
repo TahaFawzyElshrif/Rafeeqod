@@ -1,5 +1,9 @@
 // Import
 import { getAIresponse, SET_UPDATE_HFToken } from "./general_script_controller.js";
+import { toCanvas } from "html-to-image";
+import { jsPDF } from "jspdf";
+import { marked } from "marked";
+
 /////////////////////
 // Main Scripts
 ////////////////////
@@ -177,56 +181,70 @@ function setPDFDownloadButton(middle_main_box, text) {
 }
 
 
+
 async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
-    const element = document.createElement("div");
-    element.className = "pdf-doc";
-    element.dir = "rtl";
-    element.lang = "ar";
-
-    element.innerHTML = `
+    // wrapper بره الشاشة، والمحتوى نفسه جواه
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:fixed;top:0;left:-10000px;";
+    wrapper.innerHTML = `
     <style>
-      .pdf-doc, .pdf-doc * {
-        letter-spacing: 0 !important;   /* أهم سطر: بيمنع تقطيع وتداخل العربي */
-        word-spacing: normal !important;
-        font-family: Tahoma, Arial, sans-serif !important;
-      }
-      .pdf-doc { width: 690px; color: #000; background: #fff; text-align: right;
-                 font-size: 14px; line-height: 1.9; }
-      .pdf-doc h1 { font-size: 24px; font-weight: bold; margin: 16px 0 8px; }
-      .pdf-doc h2 { font-size: 20px; font-weight: bold; margin: 14px 0 8px; }
-      .pdf-doc h3 { font-size: 17px; font-weight: bold; margin: 12px 0 6px; }
-      .pdf-doc p  { margin: 0 0 10px; }
-      .pdf-doc ul { list-style: disc; padding-right: 24px; margin: 0 0 10px; }
-      .pdf-doc ol { list-style: decimal; padding-right: 24px; margin: 0 0 10px; }
-      .pdf-doc strong { font-weight: bold; }
-      .pdf-doc pre { direction: ltr; text-align: left; background: #f4f4f4;
-                     padding: 10px; white-space: pre-wrap; }
-      .pdf-doc pre, .pdf-doc pre * { font-family: Consolas, monospace !important; }
-      .pdf-doc table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-      .pdf-doc th, .pdf-doc td { border: 1px solid #999; padding: 6px; }
+      .pdf-doc { width:690px; direction:rtl; text-align:right; color:#000; background:#fff;
+                 font-family:Tahoma,Arial,sans-serif; font-size:14px; line-height:1.9; }
+      .pdf-doc > * { margin:0; background:#fff; }
+      .pdf-doc h1 { font-size:24px; font-weight:bold; }
+      .pdf-doc h2 { font-size:20px; font-weight:bold; }
+      .pdf-doc h3 { font-size:17px; font-weight:bold; }
+      .pdf-doc ul { list-style:disc; padding-right:24px; }
+      .pdf-doc ol { list-style:decimal; padding-right:24px; }
+      .pdf-doc pre { direction:ltr; text-align:left; white-space:pre-wrap; background:#f4f4f4; padding:10px; }
+      .pdf-doc table { width:100%; border-collapse:collapse; }
+      .pdf-doc th, .pdf-doc td { border:1px solid #999; padding:6px; }
     </style>
-    ${window.marked.parse(String(markdownText ?? ""), { breaks: true })}`;
+    <div class="pdf-doc" lang="ar">${marked.parse(String(markdownText ?? ""), { breaks: true })}</div>`;
+    document.body.appendChild(wrapper);
 
-    await document.fonts.ready;
+    try {
+        await document.fonts.ready;
 
-    await html2pdf()
-        .set({
-            margin: 0.5,
-            filename: fileName,
-            image: { type: "jpeg", quality: 0.98 },
-            html2canvas: {
-                scale: 2,
-                useCORS: true,
-                backgroundColor: "#ffffff",
-                // يشيل ستايلات الموقع ويسيب ستايلات الـ PDF
-                onclone: (doc) =>
-                    doc.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => {
-                        if (!n.closest(".pdf-doc")) n.remove();
-                    })
-            },
-            jsPDF: { unit: "in", format: "a4", orientation: "portrait" },
-            pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "li", "h1", "h2", "h3", "p"] }
-        })
-        .from(element)
-        .save();
+        const pdf = new jsPDF({ unit: "mm", format: "a4" });
+        const margin = 15, width = 180, bottom = 282, gap = 3;
+        let y = margin;
+
+        // كل فقرة/عنوان/جدول بيتصور لوحده عشان السطور متتقطعش بين الصفحات
+        for (const block of wrapper.querySelector(".pdf-doc").children) {
+            if (!block.offsetHeight) continue;
+            const canvas = await toCanvas(block, { pixelRatio: 3, backgroundColor: "#fff" });
+            const pxPerMm = canvas.width / width;
+            const fullHeight = canvas.height / pxPerMm;
+
+            if (y + fullHeight > bottom && y > margin) {
+                pdf.addPage();
+                y = margin;
+            }
+
+            // لو العنصر أطول من صفحة كاملة بيتقسم
+            let offset = 0;
+            while (offset < canvas.height) {
+                const part = document.createElement("canvas");
+                part.width = canvas.width;
+                part.height = Math.min(canvas.height - offset, Math.floor((bottom - y) * pxPerMm));
+                part.getContext("2d").drawImage(canvas, 0, -offset);
+
+                const h = part.height / pxPerMm;
+                pdf.addImage(part.toDataURL("image/png"), "PNG", margin, y, width, h, undefined, "FAST");
+                offset += part.height;
+                y += h;
+
+                if (offset < canvas.height) {
+                    pdf.addPage();
+                    y = margin;
+                }
+            }
+            y += gap;
+        }
+
+        pdf.save(fileName);
+    } finally {
+        wrapper.remove();
+    }
 }
