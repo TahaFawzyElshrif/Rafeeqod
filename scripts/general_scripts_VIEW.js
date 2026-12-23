@@ -176,64 +176,57 @@ function setPDFDownloadButton(middle_main_box, text) {
     });
 }
 
-function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
-    // 1) Convert Markdown → HTML
-    marked.setOptions({
-        breaks: true
-    });
-    const htmlContent = window.marked?.parse
-        ? window.marked.parse(typeof markdownText === "string" ? markdownText : String(markdownText ?? ""))
-        : String(markdownText ?? "");
 
-    // 2) Create temporary container
+async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
     const element = document.createElement("div");
-    element.innerHTML = htmlContent;
+    element.className = "pdf-doc";
+    element.dir = "rtl";
+    element.lang = "ar";
 
-    // preserve markdown spacing + line breaks
-    element.style.padding = "20px";
-    element.style.fontFamily = "Tahoma, Arial, sans-serif";
-    element.style.direction = "rtl";
-    element.style.textAlign = "right";
+    element.innerHTML = `
+    <style>
+      .pdf-doc, .pdf-doc * {
+        letter-spacing: 0 !important;   /* أهم سطر: بيمنع تقطيع وتداخل العربي */
+        word-spacing: normal !important;
+        font-family: Tahoma, Arial, sans-serif !important;
+      }
+      .pdf-doc { width: 690px; color: #000; background: #fff; text-align: right;
+                 font-size: 14px; line-height: 1.9; }
+      .pdf-doc h1 { font-size: 24px; font-weight: bold; margin: 16px 0 8px; }
+      .pdf-doc h2 { font-size: 20px; font-weight: bold; margin: 14px 0 8px; }
+      .pdf-doc h3 { font-size: 17px; font-weight: bold; margin: 12px 0 6px; }
+      .pdf-doc p  { margin: 0 0 10px; }
+      .pdf-doc ul { list-style: disc; padding-right: 24px; margin: 0 0 10px; }
+      .pdf-doc ol { list-style: decimal; padding-right: 24px; margin: 0 0 10px; }
+      .pdf-doc strong { font-weight: bold; }
+      .pdf-doc pre { direction: ltr; text-align: left; background: #f4f4f4;
+                     padding: 10px; white-space: pre-wrap; }
+      .pdf-doc pre, .pdf-doc pre * { font-family: Consolas, monospace !important; }
+      .pdf-doc table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+      .pdf-doc th, .pdf-doc td { border: 1px solid #999; padding: 6px; }
+    </style>
+    ${window.marked.parse(String(markdownText ?? ""), { breaks: true })}`;
 
-    // important fix for spacing issues
-    element.style.whiteSpace = "pre-wrap";
-    element.style.lineHeight = "1.8";
+    await document.fonts.ready;
 
-    // Optional: improve readability for Arabic
-    element.style.lineHeight = "1.8";
-
-    element.style.color = "#000";
-    element.style.background = "#fff";
-    element.style.whiteSpace = "normal"; // بدل pre-wrap
-
-
-    document.body.appendChild(element);
-
-    // 4) PDF options
-    const opt = {
-        margin: 0.5,
-        filename: fileName,
-        image: { type: "png" },
-        html2canvas: {
-            scale: 3,
-            useCORS: true,
-            backgroundColor: "#ffffff",
-            // يشيل ستايلات موقعك من النسخة اللي بيتاخدلها الصورة
-            onclone: (doc) =>
-                doc.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => n.remove())
-        },
-        jsPDF: {
-            unit: "in",
-            format: "a4",
-            orientation: "portrait"
-        }
-    };
-
-    html2pdf()
-        .set(opt)
+    await html2pdf()
+        .set({
+            margin: 0.5,
+            filename: fileName,
+            image: { type: "jpeg", quality: 0.98 },
+            html2canvas: {
+                scale: 2,
+                useCORS: true,
+                backgroundColor: "#ffffff",
+                // يشيل ستايلات الموقع ويسيب ستايلات الـ PDF
+                onclone: (doc) =>
+                    doc.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => {
+                        if (!n.closest(".pdf-doc")) n.remove();
+                    })
+            },
+            jsPDF: { unit: "in", format: "a4", orientation: "portrait" },
+            pagebreak: { mode: ["css", "legacy"], avoid: ["tr", "li", "h1", "h2", "h3", "p"] }
+        })
         .from(element)
-        .save()
-        .then(() => {
-            document.body.removeChild(element);
-        });
+        .save();
 }
