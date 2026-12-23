@@ -175,56 +175,49 @@ function setPDFDownloadButton(middle_main_box, text) {
 
     });
 }
-
 function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
-    // 1) Convert Markdown → HTML
-    marked.setOptions({
-        breaks: true
-    });
-    const htmlContent = window.marked?.parse
-        ? window.marked.parse(typeof markdownText === "string" ? markdownText : String(markdownText ?? ""))
-        : String(markdownText ?? "");
+    const html = window.marked.parse(String(markdownText ?? ""), { breaks: true });
 
-    // 2) Create temporary container
-    const element = document.createElement("div");
-    element.innerHTML = htmlContent;
+    const iframe = document.createElement("iframe");
+    // يمنع تشغيل أي سكريبت جاي جوه الـ markdown
+    iframe.setAttribute("sandbox", "allow-same-origin allow-modals");
+    iframe.style.cssText = "position:fixed;width:0;height:0;border:0;";
 
-    // preserve markdown spacing + line breaks
-    element.style.padding = "20px";
-    element.style.fontFamily = "Tahoma, Arial, sans-serif";
-    element.style.direction = "rtl";
-    element.style.textAlign = "right";
+    iframe.srcdoc = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 15mm; }
+  body { font-family: Tahoma, Arial, sans-serif; color: #000; background: #fff;
+         line-height: 1.8; font-size: 12pt; margin: 0; }
+  h1, h2, h3 { break-after: avoid; }
+  pre, code { direction: ltr; text-align: left; font-family: Consolas, monospace; }
+  pre { background: #f4f4f4; padding: 10px; white-space: pre-wrap;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #999; padding: 6px; }
+  tr, img { break-inside: avoid; }
+  img { max-width: 100%; }
+</style>
+</head>
+<body>${html}</body>
+</html>`;
 
-    // important fix for spacing issues
-    element.style.whiteSpace = "pre-wrap";
-    element.style.lineHeight = "1.8";
+    iframe.onload = () => {
+        const oldTitle = document.title;
+        // المتصفح بيستخدم العنوان كاسم للملف
+        const title = fileName.replace(/\.pdf$/i, "");
+        document.title = title;
+        iframe.contentDocument.title = title;
 
-    // Optional: improve readability for Arabic
-    element.style.lineHeight = "1.8";
-
-    document.body.appendChild(element);
-
-    // 4) PDF options
-    const opt = {
-        margin: 0.5,
-        filename: fileName,
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: {
-            scale: 2,
-            useCORS: true
-        },
-        jsPDF: {
-            unit: "in",
-            format: "a4",
-            orientation: "portrait"
-        }
+        iframe.contentWindow.onafterprint = () => {
+            document.title = oldTitle;
+            iframe.remove();
+        };
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
     };
 
-    html2pdf()
-        .set(opt)
-        .from(element)
-        .save()
-        .then(() => {
-            document.body.removeChild(element);
-        });
+    document.body.appendChild(iframe);
 }
