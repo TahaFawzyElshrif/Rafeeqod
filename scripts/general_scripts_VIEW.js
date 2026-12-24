@@ -129,110 +129,110 @@ function send_widget_message(msg, chat_ai, middle_main_box, is_error, is_final_r
 
 
 function setPDFDownloadButton(middle_main_box, text) {
-    // insertAdjacentHTML بدل innerHTML += عشان الأزرار القديمة ماتفقدش الـ events
-    middle_main_box.insertAdjacentHTML("beforeend", `
+    middle_main_box.innerHTML += `
         <br>
         <br>
         <div style="position: relative;">
-            <button type="button" class="pdf-btn btn btn-light shadow-sm rounded-circle p-1"
-                style="position:absolute; bottom:6px; left:6px; width:32px; height:32px;
-                       display:flex; align-items:center; justify-content:center; z-index:10;
-                       background-color:#523437; color:white; border:none;">
-                <i class="bi bi-file-earmark-pdf text-danger" style="font-size:14px;"></i>
-            </button>
-        </div>
-    `);
+            
+            <!-- your message content here -->
 
-    // آخر زرار اتضاف
-    const buttons = middle_main_box.querySelectorAll(".pdf-btn");
-    const btn = buttons[buttons.length - 1];
+            <button id="PDF"
+            class="btn btn-light shadow-sm rounded-circle p-1"
+            style="
+                position: absolute;
+                bottom: 6px;
+                left: 6px;
+                width: 32px;
+                height: 32px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                z-index: 10;
+                background-color: #523437;
+                color: white;
+                border: none;
+            ">
+            <i class="bi bi-file-earmark-pdf text-danger" style="font-size: 14px;"></i>
+            </button>
+
+        </div>
+    `;
+    const btn = document.getElementById("PDF");
 
     btn.addEventListener("mouseenter", () => {
-        btn.style.transform = "scale(1.1)";
-        btn.style.boxShadow = "0 2px 8px rgba(0,0,0,0.15)";
+    btn.style.transform = "scale(1.1)";
+    btn.style.boxShadow = "0 2px 8px rgba(0,0,0,0.15)";
     });
 
     btn.addEventListener("mouseleave", () => {
-        btn.style.transform = "scale(1)";
-        btn.style.boxShadow = "0 1px 4px rgba(0,0,0,0.1)";
+    btn.style.transform = "scale(1)";
+    btn.style.boxShadow = "0 1px 4px rgba(0,0,0,0.1)";
     });
 
-    btn.addEventListener("click", async () => {
-        btn.disabled = true;
-        try {
-            await downloadMarkdownAsPDF(text);
-            console.log("PDF Downloaded");
-        } catch (error) {
-            console.error("PDF failed:", error);
-        } finally {
-            btn.disabled = false;
-        }
+    btn.addEventListener("click", function (event) {
+        downloadMarkdownAsPDF(text);
+        console.log("PDF Downloaded");
+
     });
 }
 
-async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
-    const wrapper = document.createElement("div");
-    wrapper.style.cssText = "position:fixed; top:0; left:-10000px;";
-    wrapper.innerHTML = `
-        <style>
-            .pdf-doc { width:690px; direction:rtl; text-align:right; color:#000; background:#fff;
-                       font-family:Tahoma,Arial,sans-serif; font-size:14px; line-height:1.9; }
-            .pdf-doc * { color:#000; letter-spacing:0; }
-            .pdf-doc > * { margin:0; padding-top:4px; padding-bottom:4px; background:#fff; }
-            .pdf-doc h1 { font-size:24px; font-weight:bold; }
-            .pdf-doc h2 { font-size:20px; font-weight:bold; }
-            .pdf-doc h3 { font-size:17px; font-weight:bold; }
-            .pdf-doc ul { list-style:disc; padding-right:24px; }
-            .pdf-doc ol { list-style:decimal; padding-right:24px; }
-            .pdf-doc pre { direction:ltr; text-align:left; white-space:pre-wrap;
-                           background:#f4f4f4; padding:10px; }
-            .pdf-doc table { width:100%; border-collapse:collapse; }
-            .pdf-doc th, .pdf-doc td { border:1px solid #999; padding:6px; }
-        </style>
-        <div class="pdf-doc" lang="ar">${window.marked.parse(String(markdownText ?? ""), { breaks: true })}</div>`;
-    document.body.appendChild(wrapper);
+function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
+    // 1) Convert Markdown → HTML
+    marked.setOptions({
+        breaks: true
+    });
+    const htmlContent = window.marked?.parse
+        ? window.marked.parse(typeof markdownText === "string" ? markdownText : String(markdownText ?? ""))
+        : String(markdownText ?? "");
 
-    try {
-        await document.fonts.ready;
+    // 2) Create temporary container
+    const element = document.createElement("div");
+    element.innerHTML = htmlContent;
 
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF({ unit: "mm", format: "a4" });
-        const margin = 15, width = 180, bottom = 282;
-        let y = margin;
+    // preserve markdown spacing + line breaks
+    element.style.padding = "20px";
+    element.style.fontFamily = "Tahoma, Arial, sans-serif";
+    element.style.direction = "rtl";
+    element.style.textAlign = "right";
 
-        for (const block of wrapper.querySelector(".pdf-doc").children) {
-            if (!block.offsetHeight) continue;
+    // important fix for spacing issues
+    element.style.whiteSpace = "pre-wrap";
+    element.style.lineHeight = "1.8";
 
-            const canvas = await htmlToImage.toCanvas(block, { pixelRatio: 3, backgroundColor: "#fff" });
-            const pxPerMm = canvas.width / width;
+    // Optional: improve readability for Arabic
+    element.style.lineHeight = "1.8";
 
-            // لو العنصر مش هيكفي في باقي الصفحة ننقله للي بعدها
-            if (y + canvas.height / pxPerMm > bottom && y > margin) {
-                pdf.addPage();
-                y = margin;
-            }
+    element.style.color = "#000";
+    element.style.background = "#fff";
+    element.style.whiteSpace = "normal"; 
 
-            // ولو أطول من صفحة كاملة بيتقسم
-            let offset = 0;
-            while (offset < canvas.height) {
-                if (offset > 0) {
-                    pdf.addPage();
-                    y = margin;
-                }
-                const part = document.createElement("canvas");
-                part.width = canvas.width;
-                part.height = Math.min(canvas.height - offset, Math.floor((bottom - y) * pxPerMm));
-                part.getContext("2d").drawImage(canvas, 0, -offset);
 
-                const height = part.height / pxPerMm;
-                pdf.addImage(part.toDataURL("image/png"), "PNG", margin, y, width, height, undefined, "FAST");
-                offset += part.height;
-                y += height;
-            }
+    document.body.appendChild(element);
+
+    // 4) PDF options
+    const opt = {
+        margin: 0.5,
+        filename: fileName,
+        image: { type: "png" },
+    html2canvas: {
+        scale: 3,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        onclone: (doc) =>
+            doc.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => n.remove())
+    },
+        jsPDF: {
+            unit: "in",
+            format: "a4",
+            orientation: "portrait"
         }
+    };
 
-        pdf.save(fileName);
-    } finally {
-        wrapper.remove();
-    }
+    html2pdf()
+        .set(opt)
+        .from(element)
+        .save()
+        .then(() => {
+            document.body.removeChild(element);
+        });
 }
