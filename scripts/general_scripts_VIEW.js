@@ -1,6 +1,8 @@
 // Import
 import { getAIresponse, SET_UPDATE_HFToken } from "./general_script_controller.js";
-
+import { toCanvas } from "html-to-image";
+import { jsPDF } from "jspdf";
+import { marked } from "marked";
 
 /////////////////////
 // Main Scripts
