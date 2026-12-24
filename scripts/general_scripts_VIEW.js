@@ -1,8 +1,6 @@
 // Import
 import { getAIresponse, SET_UPDATE_HFToken } from "./general_script_controller.js";
-import { toCanvas } from "html-to-image";
-import { jsPDF } from "jspdf";
-import { marked } from "marked";
+
 
 /////////////////////
 // Main Scripts
@@ -106,83 +104,85 @@ function send_widget_message(msg, chat_ai, middle_main_box, is_error, is_final_r
         // For (Security)
         const cleanHTML = DOMPurify.sanitize(rawHTML);
 
-        middle_main_box.innerHTML += `<div class="msg_row" style="${dir_box}">
-                    <div class="msg_box">
-                        ${ico_img}
-                        ${cleanHTML}
-                    </div>
-                </div>`;
+        const messageRow = document.createElement("div");
+        messageRow.className = "msg_row";
+        messageRow.style.cssText = dir_box;
+
+        const messageBox = document.createElement("div");
+        messageBox.className = "msg_box";
+        messageBox.innerHTML = `${ico_img}${cleanHTML}`;
+        messageRow.appendChild(messageBox);
+        middle_main_box.appendChild(messageRow);
 
         if (is_final_response_ai && chat_ai) {
-            setPDFDownloadButton(middle_main_box, cleanHTML);
+            setPDFDownloadButton(middle_main_box);
         }
     } else {
         var dir_box = "justify-content: center;";
         const safeMessage = String(msg ?? "").replace(/[&<>"']/g, (character) => ({
             "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
         })[character]);
-        middle_main_box.innerHTML += `<div class="msg_row" style="${dir_box};">
-                    <div class="msg_box" style="background-color: #e6585844;">
-                        ${safeMessage}
-                    </div>
-                </div>`;
+        const messageRow = document.createElement("div");
+        messageRow.className = "msg_row";
+        messageRow.style.cssText = dir_box;
+
+        const messageBox = document.createElement("div");
+        messageBox.className = "msg_box";
+        messageBox.style.backgroundColor = "#e6585844";
+        messageBox.textContent = safeMessage;
+        messageRow.appendChild(messageBox);
+        middle_main_box.appendChild(messageRow);
     }
-
-
 }
 
 
-function setPDFDownloadButton(middle_main_box, text) {
-    middle_main_box.innerHTML += `
-        <br>
-        <br>
-        <div style="position: relative;">
-            
-            <!-- your message content here -->
+function setPDFDownloadButton(middle_main_box) {
+    if (middle_main_box.querySelector(".pdf-download-button")) return;
 
-            <button id="PDF"
-            class="btn btn-light shadow-sm rounded-circle p-1"
-            style="
-                position: absolute;
-                bottom: 6px;
-                left: 6px;
-                width: 32px;
-                height: 32px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                z-index: 10;
-                background-color: #523437;
-                color: white;
-                border: none;
-            ">
-            <i class="bi bi-file-earmark-pdf text-danger" style="font-size: 14px;"></i>
-            </button>
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "pdf-download-button btn btn-light shadow-sm rounded-circle p-1";
+    button.setAttribute("aria-label", "Download conversation as PDF");
+    button.title = "Download conversation as PDF";
+    button.style.cssText = "position:sticky; bottom:6px; align-self:flex-start; margin:8px 0 8px 6px; width:36px; height:36px; display:flex; align-items:center; justify-content:center; z-index:10; background-color:#523437; color:white; border:none;";
+    button.innerHTML = '<i class="bi bi-file-earmark-pdf text-danger" style="font-size:14px;"></i>';
 
-        </div>
-    `;
-    const btn = document.getElementById("PDF");
+    button.addEventListener("mouseenter", () => {
+        button.style.transform = "scale(1.1)";
+        button.style.boxShadow = "0 2px 8px rgba(0,0,0,0.15)";
+    });
+    button.addEventListener("mouseleave", () => {
+        button.style.transform = "scale(1)";
+        button.style.boxShadow = "0 1px 4px rgba(0,0,0,0.1)";
+    });
+    button.addEventListener("click", async () => {
+        const aiMessages = Array.from(middle_main_box.querySelectorAll(".msg_row"))
+            .filter((row) => row.style.justifyContent === "flex-start")
+            .map((row) => row.querySelector(".msg_box"))
+            .filter(Boolean)
+            .map((box) => {
+                const content = box.cloneNode(true);
+                content.querySelectorAll("i.bi-robot, i.bi-person").forEach((icon) => icon.remove());
+                return content.innerHTML;
+            });
 
-    btn.addEventListener("mouseenter", () => {
-    btn.style.transform = "scale(1.1)";
-    btn.style.boxShadow = "0 2px 8px rgba(0,0,0,0.15)";
+        if (!aiMessages.length) return;
+        button.disabled = true;
+        try {
+            await downloadMarkdownAsPDF(aiMessages.join("<hr>"), "conversation.pdf", true);
+        } catch (error) {
+            console.error("Failed to download conversation PDF:", error);
+        } finally {
+            button.disabled = false;
+        }
     });
 
-    btn.addEventListener("mouseleave", () => {
-    btn.style.transform = "scale(1)";
-    btn.style.boxShadow = "0 1px 4px rgba(0,0,0,0.1)";
-    });
-
-    btn.addEventListener("click", function (event) {
-        downloadMarkdownAsPDF(text);
-        console.log("PDF Downloaded");
-
-    });
+    middle_main_box.appendChild(button);
 }
 
 
 
-async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf") {
+async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf", isHTML = false) {
     // wrapper بره الشاشة، والمحتوى نفسه جواه
     const wrapper = document.createElement("div");
     wrapper.style.cssText = "position:fixed;top:0;left:-10000px;";
@@ -200,7 +200,7 @@ async function downloadMarkdownAsPDF(markdownText, fileName = "conversation.pdf"
       .pdf-doc table { width:100%; border-collapse:collapse; }
       .pdf-doc th, .pdf-doc td { border:1px solid #999; padding:6px; }
     </style>
-    <div class="pdf-doc" lang="ar">${marked.parse(String(markdownText ?? ""), { breaks: true })}</div>`;
+    <div class="pdf-doc" lang="ar">${isHTML ? markdownText : marked.parse(String(markdownText ?? ""), { breaks: true })}</div>`;
     document.body.appendChild(wrapper);
 
     try {
